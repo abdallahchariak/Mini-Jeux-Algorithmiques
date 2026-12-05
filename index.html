@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini-Jeux Algorithmiques</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 720px;
+      margin: 24px auto;
+      padding: 0 16px;
+      background: #f5f6fa;
+      color: #222;
+    }
+    h1, h2, h3 { margin-top: 0; }
+    .card {
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .hidden { display: none; }
+    button {
+      padding: 8px 14px;
+      margin: 4px 4px 4px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      background: #2563eb;
+      color: #fff;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #64748b; }
+    button.secondary:hover { background: #475569; }
+    input, select {
+      padding: 7px 10px;
+      margin: 4px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    .menu-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .menu-grid button { text-align: left; }
+    .vert { color: #16a34a; font-weight: bold; }
+    .jaune { color: #ca8a04; font-weight: bold; }
+    .rouge { color: #dc2626; font-weight: bold; }
+    .digit {
+      display: inline-block;
+      width: 28px;
+      height: 28px;
+      line-height: 28px;
+      text-align: center;
+      border-radius: 4px;
+      margin-right: 4px;
+      color: #fff;
+      font-weight: bold;
+    }
+    .bg-vert { background: #16a34a; }
+    .bg-jaune { background: #ca8a04; }
+    .bg-rouge { background: #dc2626; }
+    pre.maze {
+      background: #1e293b;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 15px;
+      line-height: 1.25;
+      letter-spacing: 2px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+    th, td {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 8px;
+      text-align: left;
+    }
+    th { background: #f8fafc; }
+    .log {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 10px;
+      margin: 10px 0;
+    }
+    .row { margin: 8px 0; }
+  </style>
+<style>
+/* Styles for the starter page. They only apply to its own classes. */
+.hello-page {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #f5f2ed;
+  color: #1b1817;
+}
+
+.hello-card {
+  max-width: 28rem;
+  margin: 1.5rem;
+  padding: 2rem;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+}
+
+.hello-card h1 {
+  margin-top: 0;
+  color: #c2560c;
+}
+
+.hello-card button {
+  padding: 0.6rem 1.2rem;
+  border: 0;
+  border-radius: 8px;
+  background: #fe9615;
+  color: #1b1817;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+</style>
+</head>
+<body>
+
+  <!-- Login -->
+  <div id="view-login" class="card">
+    <h1>Mini-Jeux Algorithmiques</h1>
+    <p>Entrez votre nom (sans espaces) :</p>
+    <input id="player-name-input" type="text" maxlength="29" placeholder="Votre nom">
+    <button onclick="startApp()">Commencer</button>
+    <div id="login-error" class="rouge row"></div>
+  </div>
+
+  <!-- Main Menu -->
+  <div id="view-menu" class="card hidden">
+    <h2>Select a game — <span id="display-name"></span></h2>
+    <div class="menu-grid">
+      <button onclick="openBonCompte()">1 - Le Compte est Bon</button>
+      <button onclick="openMastermind()">2 - Mastermind Algorithme</button>
+      <button onclick="openRobot()">3 - Course de Robots</button>
+      <button onclick="openTri()">4 - Tri Ultime</button>
+      <button onclick="openClassementMenu()">5 - Classement (meilleurs scores)</button>
+      <button class="secondary" onclick="logout()">0 - Changer de joueur / Quitter</button>
+    </div>
+  </div>
+
+  <!-- Game Area -->
+  <div id="view-game" class="card hidden"></div>
+
+  <!-- Post-Game Result & Leaderboards -->
+  <div id="view-result" class="card hidden"></div>
+
+<script>
+  const STORAGE_KEY = "mini_jeux_scores_v1";
+  const MAX_SCORES = 10;
+
+  const PTS_ROBOT = 50;
+  const PTS_COMPTE = 40;
+  const PTS_MASTER_FACILE = 20;
+  const PTS_MASTER_MOYEN = 30;
+  const PTS_MASTER_DIFFICILE = 40;
+  const PTS_TRI = 20;
+
+  let currentPlayer = "";
+
+  /* ==================== HELPERS ==================== */
+
+  function showView(id) {
+    ["view-login", "view-menu", "view-game", "view-result"].forEach(v => {
+      document.getElementById(v).classList.toggle("hidden", v !== id);
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function calculerScore(base, penalite, nbEchecs, minimum) {
+    const s = base - penalite * nbEchecs;
+    return s < minimum ? minimum : s;
+  }
+
+  function startApp() {
+    const input = document.getElementById("player-name-input").value.trim();
+    const err = document.getElementById("login-error");
+    if (!input || /\s/.test(input)) {
+      err.textContent = "Veuillez entrer un nom valide sans espaces.";
+      return;
+    }
+    err.textContent = "";
+    currentPlayer = input;
+    document.getElementById("display-name").textContent = currentPlayer;
+    showView("view-menu");
+  }
+
+  function logout() {
+    currentPlayer = "";
+    document.getElementById("player-name-input").value = "";
+    showView("view-login");
+  }
+
+  /* ==================== SCORES & CLASSEMENTS ==================== */
+
+  function chargerScores() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+    } catch {
+      return [];
+    }
+  }
+
+  function sauvegarderScore(nom, jeu, score) {
+    const all = chargerScores();
+    all.push({ nom, jeu, score });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  }
+
+  function meilleursScores(all) {
+    const best = [];
+    for (const entry of all) {
+      const found = best.find(b => b.nom === entry.nom && b.jeu === entry.jeu);
+      if (!found) {
+        best.push({ ...entry });
+      } else if (entry.score > found.score) {
+        found.score = entry.score;
+      }
+    }
+    return best;
+  }
+
+  function renderClassementJeuHtml(jeu) {
+    const best = meilleursScores(chargerScores());
+    const sel = best
+      .filter(b => b.jeu === jeu)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, MAX_SCORES);
+
+    let html = `<h3>Classement : ${escapeHtml(jeu)}</h3>`;
+    if (sel.length === 0) {
+      html += `<p>Aucun score pour ce jeu.</p>`;
+    } else {
+      html += `<table><tr><th>Rang</th><th>Joueur</th><th>Meilleur score</th></tr>`;
+      sel.forEach((s, i) => {
+        html += `<tr><td>${i + 1}</td><td>${escapeHtml(s.nom)}</td><td>${s.score}</td></tr>`;
+      });
+      html += `</table>`;
+    }
+    return html;
+  }
+
+  function renderClassementGlobalHtml() {
+    const best = meilleursScores(chargerScores());
+    const totaux = [];
+    for (const b of best) {
+      const found = totaux.find(t => t.nom === b.nom);
+      if (!found) totaux.push({ nom: b.nom, total: b.score });
+      else found.total += b.score;
+    }
+    totaux.sort((a, b) => b.total - a.total);
+    const top = totaux.slice(0, MAX_SCORES);
+
+    let html = `<h3>Classement Global</h3>`;
+    if (top.length === 0) {
+      html += `<p>Aucun score enregistre.</p>`;
+    } else {
+      html += `<table><tr><th>Rang</th><th>Joueur</th><th>Total</th></tr>`;
+      top.forEach((t, i) => {
+        html += `<tr><td>${i + 1}</td><td>${escapeHtml(t.nom)}</td><td>${t.total}</td></tr>`;
+      });
+      html += `</table>`;
+    }
+    return html;
+  }
+
+  function finishGame(jeu, score) {
+    sauvegarderScore(currentPlayer, jeu, score);
+    const res = document.getElementById("view-result");
+    res.innerHTML = `
+      <h2 class="vert">&gt;&gt;&gt; Score obtenu : ${score} points</h2>
+      ${renderClassementJeuHtml(jeu)}
+      <hr>
+      ${renderClassementGlobalHtml()}
+      <div class="row">
+        <button onclick="showView('view-menu')">Retour au menu</button>
+      </div>
+    `;
+    showView("view-result");
+  }
+
+  function openClassementMenu() {
+    const g = document.getElementById("view-game");
+    g.innerHTML = `
+      <h2>Classements</h2>
+      <div class="row">
+        <button onclick="showLeaderboard('Compte')">Le Compte est Bon</button>
+        <button onclick="showLeaderboard('Mastermind')">Mastermind</button>
+        <button onclick="showLeaderboard('Robot')">Course de Robots</button>
+        <button onclick="showLeaderboard('Tri')">Tri Ultime</button>
+        <button onclick="showLeaderboard('Global')">Classement global</button>
+      </div>
+      <div id="lb-content" class="row">${renderClassementGlobalHtml()}</div>
+      <button class="secondary" onclick="showView('view-menu')">Retour</button>
+    `;
+    showView("view-game");
+  }
+
+  function showLeaderboard(type) {
+    const box = document.getElementById("lb-content");
+    box.innerHTML = type === "Global"
+      ? renderClassementGlobalHtml()
+      : renderClassementJeuHtml(type);
+  }
+
+  /* ==================== 1. LE COMPTE EST BON ==================== */
+
+  let bcState = {};
+
+  function openBonCompte() {
+    const g = document.getElementById("view-game");
+    g.innerHTML = `
+      <h2>Le Compte est Bon</h2>
+      <p>Entrez 6 nombres et un nombre cible :</p>
+      <div class="row">
+        a: <input id="bc-a" type="number" style="width:65px">
+        b: <input id="bc-b" type="number" style="width:65px">
+        c: <input id="bc-c" type="number" style="width:65px">
+        d: <input id="bc-d" type="number" style="width:65px">
+        e: <input id="bc-e" type="number" style="width:65px">
+        f: <input id="bc-f" type="number" style="width:65px">
+      </div>
+      <div class="row">
+        Target number : <input id="bc-target" type="number" style="width:90px">
+      </div>
+      <div id="bc-err" class="rouge row"></div>
+      <button onclick="startBonComptePlay()">Valider</button>
+      <button class="secondary" onclick="showView('view-menu')">Retour</button>
+    `;
+    showView("view-game");
+  }
+
+  function startBonComptePlay() {
+    const ids = ["bc-a", "bc-b", "bc-c", "bc-d", "bc-e", "bc-f"];
+    const nums = ids.map(id => parseInt(document.getElementById(id).value, 10));
+    const target = parseInt(document.getElementById("bc-target").value, 10);
+
+    if (nums.some(Number.isNaN) || Number.isNaN(target)) {
+      document.getElementById("bc-err").textContent = "Veuillez remplir tous les nombres.";
+      return;
+    }
+
+    bcState = { nums, target, tentatives: 0 };
+    renderBonCompteAttempt("");
+  }
+
+  function renderBonCompteAttempt(msg) {
+    const g = document.getElementById("view-game");
+    let stepsHtml = `
+      <div class="row">
+        Your first number: <input id="bc-first" type="number" style="width:80px">
+      </div>
+    `;
+    for (let i = 1; i < 6; i++) {
+      stepsHtml += `
+        <div class="row">
+          Etape ${i} — Op:
+          <select id="bc-op-${i}">
+            <option value="+">+</option>
+            <option value="-">-</option>
+            <option value="*">*</option>
+            <option value="/">/</option>
+          </select>
+          Next number: <input id="bc-next-${i}" type="number" style="width:80px">
+        </div>
+      `;
+    }
+
+    g.innerHTML = `
+      <h2>Le Compte est Bon</h2>
+      <p>Use these numbers: <strong>[${bcState.nums.join(", ")}]</strong> | Target: <strong>${bcState.target}</strong></p>
+      ${msg ? `<div class="log">${msg}</div>` : ""}
+      ${stepsHtml}
+      <button onclick="evalBonCompte()">Calculer</button>
+      <button class="secondary" onclick="showView('view-menu')">Abandonner</button>
+    `;
+  }
+
+  function evalBonCompte() {
+    let result = parseInt(document.getElementById("bc-first").value, 10);
+    if (Number.isNaN(result)) {
+      renderBonCompteAttempt('<span class="rouge">Entrez un premier nombre valide.</span>');
+      return;
+    }
+
+    let log = [`Depart : ${result}`];
+    for (let i = 1; i < 6; i++) {
+      const op = document.getElementById(`bc-op-${i}`).value;
+      const next = parseInt(document.getElementById(`bc-next-${i}`).value, 10);
+      if (Number.isNaN(next)) {
+        renderBonCompteAttempt('<span class="rouge">Veuillez remplir tous les nombres.</span>');
+        return;
+      }
+
+      if (op === "+") result = result + next;
+      else if (op === "-") result = result - next;
+      else if (op === "*") result = result * next;
+      else if (op === "/") {
+        if (next === 0) {
+          log.push("Error: Division by zero! => 0");
+          result = 0;
+          continue;
+        }
+        result = Math.trunc(result / next);
+      }
+      log.push(`${op} ${next} => ${result}`);
+    }
+
+    bcState.tentatives++;
+    if (result === bcState.target) {
+      const score = calculerScore(PTS_COMPTE, 5, bcState.tentatives - 1, 5);
+      finishGame("Compte", score);
+    } else {
+      log.push(`<strong>Result: ${result}</strong> — <span class="rouge">Try again!</span>`);
+      renderBonCompteAttempt(log.join("<br>"));
+    }
+  }
+
+  /* ==================== 2. MASTERMIND ==================== */
+
+  let mmState = {};
+
+  function openMastermind() {
+    const g = document.getElementById("view-game");
+    g.innerHTML = `
+      <h2>Mastermind Algorithme</h2>
+      <p>Deviner le nombre secret en minimum d'essais :</p>
+      <button onclick="startMastermind(1)">[1] Facile (3 chiffres)</button>
+      <button onclick="startMastermind(2)">[2] Moyen (4 chiffres)</button>
+      <button onclick="startMastermind(3)">[3] Difficile (5 chiffres)</button>
+      <div class="row"><button class="secondary" onclick="showView('view-menu')">Retour</button></div>
+    `;
+    showView("view-game");
+  }
+
+  function startMastermind(level) {
+    let secretNum, base;
+    if (level === 1) {
+      secretNum = 100 + Math.floor(Math.random() * 900);
+      base = PTS_MASTER_FACILE;
+    } else if (level === 2) {
+      secretNum = 1000 + Math.floor(Math.random() * 9000);
+      base = PTS_MASTER_MOYEN;
+    } else {
+      secretNum = 10000 + Math.floor(Math.random() * 90000);
+      base = PTS_MASTER_DIFFICILE;
+    }
+
+    const secret = String(secretNum).split("").map(Number);
+    mmState = { secret, n: secret.length, base, history: [], err: "" };
+    renderMastermind();
+  }
+
+  function renderMastermind() {
+    const g = document.getElementById("view-game");
+    const histHtml = mmState.history.map((h, idx) => {
+      const badges = h.digits.map((d, i) => {
+        const cls = h.colors[i] === 2 ? "bg-vert" : h.colors[i] === 1 ? "bg-jaune" : "bg-rouge";
+        return `<span class="digit ${cls}">${d}</span>`;
+      }).join("");
+      return `<div class="row">Essai ${idx + 1} : ${badges}</div>`;
+    }).join("");
+
+    g.innerHTML = `
+      <h2>Mastermind Algorithme</h2>
+      <p>Le nombre secret a <strong>${mmState.n}</strong> chiffres.</p>
+      <p>
+        <span class="vert">Vert</span> : bon chiffre, bonne place |
+        <span class="jaune">Jaune</span> : autre place |
+        <span class="rouge">Rouge</span> : absent
+      </p>
+      <div class="log">${histHtml || "Aucun essai pour l'instant."}</div>
+      ${mmState.err ? `<div class="rouge row">${mmState.err}</div>` : ""}
+      <div class="row">
+        Essai ${mmState.history.length + 1} :
+        <input id="mm-input" type="text" maxlength="${mmState.n}" onkeydown="if(event.key==='Enter') submitMastermind()">
+        <button onclick="submitMastermind()">Tester</button>
+      </div>
+      <button class="secondary" onclick="showView('view-menu')">Abandonner</button>
+    `;
+    document.getElementById("mm-input").focus();
+  }
+
+  function submitMastermind() {
+    const saisie = document.getElementById("mm-input").value.trim();
+    const { n, secret, base } = mmState;
+
+    if (saisie.length !== n || !/^\d+$/.test(saisie)) {
+      mmState.err = `Entrez exactement ${n} chiffres.`;
+      renderMastermind();
+      return;
+    }
+
+    mmState.err = "";
+    const essai = saisie.split("").map(Number);
+    const colors = Array(n).fill(0);
+    const utilise = Array(n).fill(false);
+    let nbVerts = 0;
+
+    for (let i = 0; i < n; i++) {
+      if (essai[i] === secret[i]) {
+        colors[i] = 2;
+        utilise[i] = true;
+        nbVerts++;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (colors[i] !== 2) {
+        for (let j = 0; j < n; j++) {
+          if (!utilise[j] && secret[j] === essai[i]) {
+            colors[i] = 1;
+            utilise[j] = true;
+            break;
+          }
+        }
+      }
+    }
+
+    mmState.history.push({ digits: essai, colors });
+
+    if (nbVerts === n) {
+      const score = calculerScore(base, 2, mmState.history.length - 1, 5);
+      finishGame("Mastermind", score);
+    } else {
+      renderMastermind();
+    }
+  }
+
+  /* ==================== 3. COURSE DE ROBOTS ==================== */
+
+  const ROBOT_LEVELS = {
+    1: {
+      nom: "Facile",
+      lab: [
+        "###########",
+        "S.........#",
+        "#.#######.#",
+        "#.........#",
+        "#.#########",
+        "#.........E",
+        "###########"
+      ],
+      courte: "RSSSSRRRRRRRRR",
+      longue: "RRRRRRRRRSSLLLLLLLLSSRRRRRRRRR"
+    },
+    2: {
+      nom: "Moyen",
+      lab: [
+        "###################",
+        "S.................#",
+        "#####.#########.#.#",
+        "#...#.#.......#.#.#",
+        "#.#.#.#.#####.#.#.#",
+        "#.#...#.#...#...#.#",
+        "#.#####.#.#.#####.#",
+        "#.#...#...#.#.#...#",
+        "#.#.#.#####.#.#.###",
+        "#...#.......#.....E",
+        "###################"
+      ],
+      courte: "RRRRRRRRRRRRRRRRRSSSSSSLLSSRRR",
+      longue: "RRRRRSSSSLLNNLLSSSSSSRRNNRRSSRRRRRRNNNNLLSSLLNNNNRRRRRRSSRRNNNNRRSSSSSSLLSSRRR"
+    },
+    3: {
+      nom: "Difficile",
+      lab: [
+        "###############################",
+        "S.#.........#...#.......#.....#",
+        "#.#####.###.#.#.###.###.#.###.#",
+        "#.....#.#.....#...#...#.#.#...#",
+        "#####.#.###.#####.###.#.#.#.#.#",
+        "#.#...#...#.#...#...#.#.#.#.#.#",
+        "#.#.#####.###.#.###.#.#.#.#.#.#",
+        "#.#.#.....#...#...#...#.#.#.#.#",
+        "#.#.#.#.###.#####.#####.###.#.#",
+        "#.#.#.#.........#...#...#...#.#",
+        "#.#.#############.#.#.###.###.#",
+        "#...#...........#.#.#.....#.#.#",
+        "#.###.#########.###.#######.#.#",
+        "#.....#.......................E",
+        "###############################"
+      ],
+      courte: "RSSRRRRSSLLSSSSSSLLSSRRRRNNRRRRRRRRRRSSRRRRRRRRRRRRRRR",
+      longue: "RSSRRRRSSLLSSSSSSLLSSRRRRNNRRRRRRRRRRSSRRRRNNNNLLNNLLNNLLSSLLSSLLLLNNRRNNLLNNNNRRRRSSRRNNRRSSRRSSRRSSRRNNNNLLNNRRRRSSSSSSSSLLSSRRRRNNRRNNNNNNRRSSSSSSSSSSR"
+    }
+  };
+
+  let robotState = {};
+
+  function openRobot() {
+    const g = document.getElementById("view-game");
+    g.innerHTML = `
+      <h2>Course de Robots</h2>
+      <p>Entrez la difficulte :</p>
+      <button onclick="startRobot(1)">[1] Facile</button>
+      <button onclick="startRobot(2)">[2] Moyen</button>
+      <button onclick="startRobot(3)">[3] Difficile</button>
+      <div class="row"><button class="secondary" onclick="showView('view-menu')">Retour</button></div>
+    `;
+    showView("view-game");
+  }
+
+  function startRobot(lvl) {
+    robotState = { ...ROBOT_LEVELS[lvl], erreurs: 0, meilleur: 0, msg: "" };
+    renderRobot();
+  }
+
+  function renderRobot() {
+    const g = document.getElementById("view-game");
+    g.innerHTML = `
+      <h2>Course de Robots — ${robotState.nom}</h2>
+      <pre class="maze">${robotState.lab.join("\n")}</pre>
+      <p>The robot starts at <strong>S</strong> and must reach <strong>E</strong>.<br>
+      N = haut, S = bas, L = gauche, R = droite (Q pour quitter)</p>
+      ${robotState.msg ? `<div class="log">${robotState.msg}</div>` : ""}
+      <div class="row">
+        <input id="robot-input" type="text" style="width:320px" placeholder="Ex: RSSSS..."
+               onkeydown="if(event.key==='Enter') submitRobot()">
+        <button onclick="submitRobot()">Valider</button>
+        <button class="secondary" onclick="quitRobot()">Quitter (score actuel: ${robotState.meilleur})</button>
+      </div>
+    `;
+    document.getElementById("robot-input").focus();
+  }
+
+  function submitRobot() {
+    const ch = document.getElementById("robot-input").value.trim().toUpperCase();
+    if (ch === "Q") {
+      quitRobot();
+      return;
+    }
+    if (ch === robotState.courte) {
+      const s = calculerScore(PTS_ROBOT, 5, robotState.erreurs, 10);
+      if (s > robotState.meilleur) robotState.meilleur = s;
+      finishGame("Robot", robotState.meilleur);
+    } else if (ch === robotState.longue) {
+      const s = calculerScore(Math.floor(PTS_ROBOT / 2), 5, robotState.erreurs, 5);
+      if (s > robotState.meilleur) robotState.meilleur = s;
+      robotState.erreurs++;
+      robotState.msg = `<span class="jaune">Ce chemin marche, mais ce n'est pas la solution optimale.</span> (Score temporaire: ${robotState.meilleur})`;
+      renderRobot();
+    } else {
+      robotState.erreurs++;
+      robotState.msg = `<span class="rouge">Incorrecte, try again.</span> (Erreurs: ${robotState.erreurs})`;
+      renderRobot();
+    }
+  }
+
+  function quitRobot() {
+    finishGame("Robot", robotState.meilleur);
+  }
+
+  /* ==================== 4. TRI ULTIME ==================== */
+
+  function runBubbleSort(arr) {
+    const tab = [...arr];
+    let comparisons = 0, swaps = 0;
+    for (let i = 0; i < tab.length - 1; i++) {
+      for (let j = 0; j < tab.length - 1 - i; j++) {
+        comparisons++;
+        if (tab[j] > tab[j + 1]) {
+          [tab[j], tab[j + 1]] = [tab[j + 1], tab[j]];
+          swaps++;
+        }
+      }
+    }
+    return { sorted: tab, comparisons, swaps, total: comparisons + swaps };
+  }
+
+  function runSelectionSort(arr) {
+    const tab = [...arr];
+    let comparisons = 0, swaps = 0;
+    for (let i = 0; i < tab.length - 1; i++) {
+      let minIndex = i;
+      for (let j = i + 1; j < tab.length; j++) {
+        comparisons++;
+        if (tab[j] < tab[minIndex]) minIndex = j;
+      }
+      if (minIndex !== i) {
+        [tab[i], tab[minIndex]] = [tab[minIndex], tab[i]];
+        swaps++;
+      }
+    }
+    return { sorted: tab, comparisons, swaps, total: comparisons + swaps };
+  }
+
+  function runInsertionSort(arr) {
+    const tab = [...arr];
+    let comparisons = 0, swaps = 0;
+    for (let i = 1; i < tab.length; i++) {
+      let j = i;
+      while (j > 0) {
+        comparisons++;
+        if (tab[j] < tab[j - 1]) {
+          [tab[j], tab[j - 1]] = [tab[j - 1], tab[j]];
+          swaps++;
+          j--;
+        } else {
+          break;
+        }
+      }
+    }
+    return { sorted: tab, comparisons, swaps, total: comparisons + swaps };
+  }
+
+  let triState = {};
+
+  function openTri() {
+    const n = 4 + Math.floor(Math.random() * 5);
+    const tab = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 99));
+    const results = {
+      1: { name: "Bubble Sort", ...runBubbleSort(tab) },
+      2: { name: "Selection Sort", ...runSelectionSort(tab) },
+      3: { name: "Insertion Sort", ...runInsertionSort(tab) }
+    };
+    const bestCost = Math.min(results[1].total, results[2].total, results[3].total);
+
+    triState = { tab, results, bestCost, attempt: 1, lastFeedback: "" };
+    renderTri();
+  }
+
+  function renderTri() {
+    const g = document.getElementById("view-game");
+    g.innerHTML = `
+      <h2>Tri Ultime (Try ${triState.attempt}/2)</h2>
+      <p>Array size: <strong>${triState.tab.length}</strong></p>
+      <p>Generated array: <strong>[ ${triState.tab.join(" | ")} ]</strong></p>
+      <p>Find the BEST sorting method (fewest total operations) in 2 tries!</p>
+      ${triState.lastFeedback ? `<div class="log">${triState.lastFeedback}</div>` : ""}
+      <div class="row">
+        <button onclick="chooseTri(1)">1. Bubble Sort</button>
+        <button onclick="chooseTri(2)">2. Selection Sort</button>
+        <button onclick="chooseTri(3)">3. Insertion Sort</button>
+      </div>
+      <button class="secondary" onclick="showView('view-menu')">Abandonner</button>
+    `;
+    showView("view-game");
+  }
+
+  function chooseTri(choice) {
+    const r = triState.results[choice];
+    const perfHtml = `
+      <strong>Algorithm:</strong> ${r.name}<br>
+      <strong>Sorted array:</strong> [ ${r.sorted.join(" | ")} ]<br>
+      Comparisons: ${r.comparisons} | Swaps: ${r.swaps} | <strong>Total ops: ${r.total}</strong>
+    `;
+
+    if (r.total === triState.bestCost) {
+      const score = calculerScore(PTS_TRI, PTS_TRI / 2, triState.attempt - 1, 0);
+      const g = document.getElementById("view-game");
+      g.innerHTML = `
+        <h2>Tri Ultime — Victoire !</h2>
+        <div class="log">${perfHtml}</div>
+        <p class="vert">Congratulations! You chose the best sorting method and WIN!</p>
+        <button onclick="finishGame('Tri', ${score})">Voir le score (${score} pts)</button>
+      `;
+    } else if (triState.attempt === 1) {
+      triState.attempt = 2;
+      triState.lastFeedback = `${perfHtml}<br><span class="jaune">Wrong choice! Not the most efficient method. Retry (1 try left)!</span>`;
+      renderTri();
+    } else {
+      const bestNames = [1, 2, 3]
+        .filter(k => triState.results[k].total === triState.bestCost)
+        .map(k => `[${triState.results[k].name}]`)
+        .join(" ");
+      const g = document.getElementById("view-game");
+      g.innerHTML = `
+        <h2>Tri Ultime — Perdu</h2>
+        <div class="log">${perfHtml}</div>
+        <p class="rouge">Wrong again! You LOSE!<br>
+        Best method(s) with ${triState.bestCost} total operations: ${bestNames}</p>
+        <button onclick="finishGame('Tri', 0)">Voir le classement (0 pts)</button>
+      `;
+    }
+  }
+</script>
+<script>
+// Script for the starter page. It does nothing if the button isn't there.
+const button = document.getElementById('greet');
+const message = document.getElementById('message');
+let clicks = 0;
+
+if (button && message) {
+  button.addEventListener('click', () => {
+    clicks += 1;
+    message.textContent = `Hello! You clicked ${clicks} time${clicks === 1 ? '' : 's'}.`;
+    console.log('Button clicked', clicks);
+  });
+}
+
+</script>
+</body>
+</html>
